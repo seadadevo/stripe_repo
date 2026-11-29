@@ -1,0 +1,109 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// SAP_MAPPING: DDIC Domain / Fixed Values for FI-AR Invoice Clearing Status (VBUK/BSID/BSAD lifecycle)
+enum InvoiceStatus {
+  OPEN
+  PENDING_PAYMENT
+  PAID
+  EXPIRED
+  FAILED
+}
+
+/// SAP_MAPPING: DDIC Domain SHKZG (Debit/Credit Indicator: S = Debit, H = Credit) in BSEG
+enum PostingType {
+  DEBIT
+  CREDIT
+}
+
+/// SAP_MAPPING: Inbound IDoc / XI-PI Message Processing Status (EDIDS)
+enum WebhookEventStatus {
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
+/// SAP_MAPPING: SAP Application Log / Interface Direction (SM59 Outbound vs SICF Inbound)
+enum IntegrationDirection {
+  OUTBOUND
+  INBOUND
+}
+
+/// SAP_MAPPING: SAP FI-AR Open/Cleared Customer Item Table (BSID / BSAD / BKPF Invoice Header)
+model Invoice {
+  id                String            @id @default(cuid())
+  invoiceNumber     String            @unique
+  customerName      String
+  customerCode      String
+  amountCents       Int
+  currency          String            @default("usd")
+  status            InvoiceStatus     @default(OPEN)
+  stripeSessionId   String?
+  clearingDocNumber String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  clearingDocument  ClearingDocument?
+
+  @@index([status])
+  @@index([stripeSessionId])
+}
+
+/// SAP_MAPPING: SAP FI Clearing Document Header (BKPF / AUGBL Clearing Document)
+model ClearingDocument {
+  id                 String         @id @default(cuid())
+  clearingDocNumber  String         @unique
+  invoiceId          String         @unique
+  paymentProviderRef String
+  amountCents        Int
+  clearedAt          DateTime       @default(now())
+  invoice            Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  journalEntries     JournalEntry[]
+}
+
+/// SAP_MAPPING: SAP FI Accounting Document Line Items (BSEG / ACDOCA Universal Journal Entry)
+model JournalEntry {
+  id                 String           @id @default(cuid())
+  clearingDocumentId String
+  glAccount          String
+  postingType        PostingType
+  amountCents        Int
+  description        String
+  createdAt          DateTime         @default(now())
+  clearingDocument   ClearingDocument @relation(fields: [clearingDocumentId], references: [id], onDelete: Cascade)
+
+  @@index([clearingDocumentId])
+  @@index([glAccount])
+}
+
+/// SAP_MAPPING: Inbound Webhook Idempotency Ledger / IDoc Control Record (EDIDC)
+model WebhookEvent {
+  id              String             @id @default(cuid())
+  providerEventId String             @unique
+  eventType       String
+  status          WebhookEventStatus
+  receivedAt      DateTime           @default(now())
+
+  @@index([eventType])
+}
+
+/// SAP_MAPPING: SAP Application Log / Interface Monitor (SLG1 / BALHDR / SRT_MONI)
+model IntegrationLog {
+  id              String               @id @default(cuid())
+  direction       IntegrationDirection
+  endpoint        String
+  referenceNumber String
+  httpStatus      Int
+  requestPayload  String
+  responsePayload String
+  errorMessage    String?
+  createdAt       DateTime             @default(now())
+
+  @@index([direction])
+  @@index([referenceNumber])
+}

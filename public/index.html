@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAP FI-AR · Stripe Payment Clearing Workbench</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            sapShell: '#354A5F',
+            sapShellDark: '#283848',
+            sapBlue: '#0A6ED1',
+            sapBlueHover: '#085CAF',
+            sapCanvas: '#F5F6F7',
+            sapBorder: '#D9DCDF',
+            sapText: '#32363A',
+            sapMuted: '#6A6D70',
+            sapPositive: '#107E3E',
+            sapCritical: '#E9730C',
+            sapNegative: '#BB0000'
+          },
+          fontFamily: {
+            sans: ['"72"', '"Segoe UI"', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', '"Cascadia Code"', 'Consolas', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    .sap-card {
+      background: #FFFFFF;
+      border: 1px solid #D9DCDF;
+      box-shadow: 0 1px 3px rgba(50, 54, 58, 0.06);
+    }
+    .sap-tab-active {
+      color: #0A6ED1;
+      border-bottom: 3px solid #0A6ED1;
+      font-weight: 600;
+    }
+    .sap-tab-idle {
+      color: #6A6D70;
+      border-bottom: 3px solid transparent;
+    }
+    .sap-tab-idle:hover {
+      color: #32363A;
+      background-color: #F0F2F4;
+    }
+  </style>
+</head>
+<body class="bg-sapCanvas text-sapText min-h-screen antialiased">
+  <!-- SAP Fiori Shell Header -->
+  <header class="bg-sapShell text-white shadow-sm sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="bg-white/15 border border-white/25 rounded px-2 py-0.5 text-xs font-bold tracking-wider uppercase shrink-0">
+          SAP FI-AR
+        </div>
+        <div class="truncate">
+          <h1 class="text-sm sm:text-base font-semibold tracking-tight truncate">
+            O2C Stripe Payment &amp; Clearing Workbench
+          </h1>
+          <p class="text-[11px] text-slate-300 hidden sm:block truncate">
+            S/4HANA Simulator · VF03 Invoices · ACDOCA Clearing Ledger · SLG1 Interface Monitor
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <span id="last-sync-label" class="hidden md:inline text-xs text-slate-300 font-mono">
+          Synced: --:--:--
+        </span>
+
+        <label class="inline-flex items-center gap-1.5 bg-sapShellDark/80 border border-white/15 rounded px-2.5 py-1 text-xs cursor-pointer select-none">
+          <input id="auto-refresh-toggle" type="checkbox" class="rounded text-sapBlue focus:ring-0" checked />
+          <span>Auto 5s</span>
+        </label>
+
+        <button
+          id="manual-refresh-btn"
+          type="button"
+          class="inline-flex items-center gap-1.5 bg-sapBlue hover:bg-sapBlueHover text-white text-xs font-medium px-3 py-1.5 rounded transition cursor-pointer"
+        >
+          <svg id="refresh-spinner" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Refresh</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Subheader KPI Strip & Tab Navigation -->
+  <div class="bg-white border-b border-sapBorder">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <!-- Checkout Return Banner -->
+      <div id="checkout-banner" class="hidden pt-4"></div>
+
+      <!-- Global Error / Feedback Banner -->
+      <div id="global-alert" class="hidden pt-4"></div>
+
+      <!-- KPI Overview Row -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 py-4">
+        <div class="sap-card rounded-md px-4 py-3">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-sapMuted">Open / Pending AR</div>
+          <div id="kpi-open-amount" class="text-xl font-bold text-sapText mt-0.5">$0.00</div>
+          <div id="kpi-open-count" class="text-xs text-sapMuted mt-0.5">0 active open items</div>
+        </div>
+        <div class="sap-card rounded-md px-4 py-3">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-sapMuted">Cleared Bank Volume</div>
+          <div id="kpi-paid-amount" class="text-xl font-bold text-sapPositive mt-0.5">$0.00</div>
+          <div id="kpi-paid-count" class="text-xs text-sapMuted mt-0.5">0 clearing docs</div>
+        </div>
+        <div class="sap-card rounded-md px-4 py-3">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-sapMuted">101000-BANK-STRIPE</div>
+          <div id="kpi-bank-balance" class="text-xl font-bold text-sapBlue mt-0.5">$0.00</div>
+          <div class="text-xs text-sapMuted mt-0.5">Stripe Cash Clearing G/L</div>
+        </div>
+        <div class="sap-card rounded-md px-4 py-3">
+          <div class="text-[11px] font-semibold uppercase tracking-wide text-sapMuted">SLG1 Interface Calls</div>
+          <div id="kpi-log-count" class="text-xl font-bold text-sapText mt-0.5">0</div>
+          <div id="kpi-log-errors" class="text-xs text-sapMuted mt-0.5">0 HTTP errors</div>
+        </div>
+      </div>
+
+      <!-- 3 SAP Fiori Tabs -->
+      <nav class="flex gap-1 overflow-x-auto -mb-px" aria-label="Workbench Tabs">
+        <button type="button" data-tab="invoices" class="tab-btn sap-tab-active px-4 py-3 text-sm whitespace-nowrap transition cursor-pointer">
+          Invoices <span class="text-xs font-mono opacity-75">(VF03)</span>
+        </button>
+        <button type="button" data-tab="ledger" class="tab-btn sap-tab-idle px-4 py-3 text-sm whitespace-nowrap transition cursor-pointer">
+          FI Clearing Ledger <span class="text-xs font-mono opacity-75">(ACDOCA)</span>
+        </button>
+        <button type="button" data-tab="logs" class="tab-btn sap-tab-idle px-4 py-3 text-sm whitespace-nowrap transition cursor-pointer">
+          Integration Monitor <span class="text-xs font-mono opacity-75">(SLG1)</span>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- TAB 1: INVOICES (VF03) -->
+    <section id="panel-invoices" class="tab-panel space-y-5">
+      <!-- Create Invoice Form (FB70) -->
+      <div class="sap-card rounded-md p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 mb-4 border-b border-sapBorder">
+          <div>
+            <h2 class="text-sm font-semibold text-sapText">Create Customer Invoice <span class="font-mono text-xs text-sapMuted">(FB70 / VF01)</span></h2>
+            <p class="text-xs text-sapMuted">Creates a new FI-AR open item ready for Stripe Checkout payment.</p>
+          </div>
+          <span class="text-xs font-mono text-sapMuted bg-slate-100 px-2 py-1 rounded self-start">POST /api/invoices</span>
+        </div>
+
+        <form id="create-invoice-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+          <div class="lg:col-span-4">
+            <label for="customerName" class="block text-xs font-medium text-sapMuted mb-1">Customer Name (KNA1-NAME1)</label>
+            <input
+              id="customerName"
+              name="customerName"
+              type="text"
+              required
+              maxlength="120"
+              placeholder="e.g. Global Manufacturing AG"
+              class="w-full rounded border border-sapBorder px-3 py-2 text-sm focus:outline-none focus:border-sapBlue focus:ring-1 focus:ring-sapBlue"
+            />
+          </div>
+
+          <div class="lg:col-span-3">
+            <label for="customerCode" class="block text-xs font-medium text-sapMuted mb-1">Customer Code (KUNNR)</label>
+            <input
+              id="customerCode"
+              name="customerCode"
+              type="text"
+              required
+              maxlength="40"
+              placeholder="e.g. CUST-100250"
+              class="w-full rounded border border-sapBorder px-3 py-2 text-sm font-mono focus:outline-none focus:border-sapBlue focus:ring-1 focus:ring-sapBlue"
+            />
+          </div>
+
+          <div class="lg:col-span-2">
+            <label for="amountDollars" class="block text-xs font-medium text-sapMuted mb-1">Amount (Major Units)</label>
+            <input
+              id="amountDollars"
+              name="amountDollars"
+              type="number"
+              required
+              min="0.50"
+              step="0.01"
+              placeholder="1250.00"
+              class="w-full rounded border border-sapBorder px-3 py-2 text-sm font-mono focus:outline-none focus:border-sapBlue focus:ring-1 focus:ring-sapBlue"
+            />
+          </div>
+
+          <div class="lg:col-span-1">
+            <label for="currency" class="block text-xs font-medium text-sapMuted mb-1">Curr.</label>
+            <select
+              id="currency"
+              name="currency"
+              class="w-full rounded border border-sapBorder px-2 py-2 text-sm font-mono uppercase bg-white focus:outline-none focus:border-sapBlue focus:ring-1 focus:ring-sapBlue"
+            >
+              <option value="usd" selected>USD</option>
+              <option value="eur">EUR</option>
+              <option value="gbp">GBP</option>
+            </select>
+          </div>
+
+          <div class="lg:col-span-2">
+            <button
+              id="create-invoice-btn"
+              type="submit"
+              class="w-full bg-sapBlue hover:bg-sapBlueHover text-white text-sm font-medium px-4 py-2 rounded transition cursor-pointer disabled:opacity-60"
+            >
+              Post Invoice
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Invoices Table -->
+      <div class="sap-card rounded-md overflow-hidden">
+        <div class="px-4 sm:px-5 py-3.5 border-b border-sapBorder flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+          <div>
+            <h2 class="text-sm font-semibold text-sapText">Customer Open &amp; Cleared Items <span class="font-mono text-xs text-sapMuted">(BSID / BSAD)</span></h2>
+          </div>
+          <span id="invoice-table-count" class="text-xs text-sapMuted font-mono">0 records</span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-sapBorder text-sm">
+            <thead class="bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-wider text-sapMuted">
+              <tr>
+                <th class="px-4 py-3">Invoice # (BELNR)</th>
+                <th class="px-4 py-3">Customer (KUNNR / NAME1)</th>
+                <th class="px-4 py-3 text-right">Amount (WRBTR)</th>
+                <th class="px-4 py-3">Status</th>
+                <th class="px-4 py-3">Stripe Ref / Clearing Doc</th>
+                <th class="px-4 py-3">Created</th>
+                <th class="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="invoices-tbody" class="divide-y divide-sapBorder bg-white">
+              <tr>
+                <td colspan="7" class="px-4 py-8 text-center text-sm text-sapMuted">Loading invoices...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: FI CLEARING LEDGER (ACDOCA) -->
+    <section id="panel-ledger" class="tab-panel hidden space-y-5">
+      <!-- G/L Account Balance Cards -->
+      <div id="gl-cards-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+      <!-- Clearing Documents List -->
+      <div class="sap-card rounded-md overflow-hidden">
+        <div class="px-4 sm:px-5 py-3.5 border-b border-sapBorder flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+          <div>
+            <h2 class="text-sm font-semibold text-sapText">FI Clearing Documents &amp; Journal Entries <span class="font-mono text-xs text-sapMuted">(BKPF / BSEG / ACDOCA)</span></h2>
+            <p class="text-xs text-sapMuted">Double-entry postings generated atomically upon verified Stripe webhook receipt.</p>
+          </div>
+          <span id="ledger-doc-count" class="text-xs text-sapMuted font-mono">0 documents</span>
+        </div>
+
+        <div id="clearing-docs-container" class="divide-y divide-sapBorder">
+          <div class="px-4 py-8 text-center text-sm text-sapMuted">Loading FI ledger...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: INTEGRATION MONITOR (SLG1) -->
+    <section id="panel-logs" class="tab-panel hidden space-y-4">
+      <div class="sap-card rounded-md overflow-hidden">
+        <div class="px-4 sm:px-5 py-3.5 border-b border-sapBorder flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
+          <div>
+            <h2 class="text-sm font-semibold text-sapText">Application Integration Log <span class="font-mono text-xs text-sapMuted">(SLG1 / SRT_MONI)</span></h2>
+            <p class="text-xs text-sapMuted">Traces outbound Stripe API calls (SM59) and inbound signed webhooks (SICF).</p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <label for="log-direction-filter" class="text-xs font-medium text-sapMuted">Direction:</label>
+            <select
+              id="log-direction-filter"
+              class="rounded border border-sapBorder bg-white px-2.5 py-1.5 text-xs font-medium focus:outline-none focus:border-sapBlue"
+            >
+              <option value="">ALL TRAFFIC</option>
+              <option value="OUTBOUND">OUTBOUND (SM59)</option>
+              <option value="INBOUND">INBOUND (SICF)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="logs-container" class="divide-y divide-sapBorder">
+          <div class="px-4 py-8 text-center text-sm text-sapMuted">Loading integration logs...</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      activeTab: 'invoices',
+      invoices: [],
+      ledger: {
+        clearingDocuments: [],
+        totalClearedCents: 0,
+        documentCount: 0,
+        accountBalances: []
+      },
+      logs: [],
+      logDirection: '',
+      expandedLogs: new Set(),
+      autoRefreshTimer: null,
+      payingInvoiceIds: new Set()
+    };
+
+    const STATUS_BADGE_MAP = {
+      OPEN: 'bg-blue-50 text-blue-700 border-blue-200',
+      PENDING_PAYMENT: 'bg-amber-50 text-amber-800 border-amber-200',
+      PAID: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      EXPIRED: 'bg-orange-50 text-orange-700 border-orange-200',
+      FAILED: 'bg-red-50 text-red-700 border-red-200'
+    };
+
+    function escapeHtml(value) {
+      if (value === null || value === undefined) return '';
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatCurrency(amountCents, currency = 'usd') {
+      const code = (currency || 'usd').toUpperCase();
+      try {
+        return new Intl.NumberFormat('en-US', {
+          style: 'currency',
+          currency: code
+        }).format((Number(amountCents) || 0) / 100);
+      } catch {
+        return `${code} ${((Number(amountCents) || 0) / 100).toFixed(2)}`;
+      }
+    }
+
+    function formatTimestamp(isoString) {
+      if (!isoString) return '—';
+      const date = new Date(isoString);
+      if (Number.isNaN(date.getTime())) return escapeHtml(isoString);
+      return date.toLocaleString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+    }
+
+    function formatJsonPayload(raw) {
+      if (raw === null || raw === undefined || raw === '') return '{}';
+      if (typeof raw === 'object') return JSON.stringify(raw, null, 2);
+      try {
+        return JSON.stringify(JSON.parse(raw), null, 2);
+      } catch {
+        return String(raw);
+      }
+    }
+
+    function renderStatusBadge(status) {
+      const cls = STATUS_BADGE_MAP[status] || 'bg-slate-100 text-slate-700 border-slate-200';
+      return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${cls}">
+        <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
+        ${escapeHtml(status)}
+      </span>`;
+    }
+
+    function showGlobalAlert(message, type = 'error') {
+      const container = document.getElementById('global-alert');
+      const isSuccess = type === 'success';
+      const styles = isSuccess
+        ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+        : 'bg-red-50 border-red-300 text-red-900';
+
+      container.innerHTML = `
+        <div class="border rounded-md px-4 py-3 text-sm flex items-center justify-between gap-3 ${styles}">
+          <span>${escapeHtml(message)}</span>
+          <button type="button" onclick="dismissGlobalAlert()" class="text-xs font-semibold underline cursor-pointer shrink-0">Dismiss</button>
+        </div>
+      `;
+      container.classList.remove('hidden');
+    }
+
+    function dismissGlobalAlert() {
+      const container = document.getElementById('global-alert');
+      container.classList.add('hidden');
+      container.innerHTML = '';
+    }
+
+    function handleCheckoutReturnParams() {
+      const params = new URLSearchParams(window.location.search);
+      const checkout = params.get('checkout');
+      if (!checkout) return;
+
+      const invoice = params.get('invoice');
+      const sessionId = params.get('session_id');
+      const banner = document.getElementById('checkout-banner');
+
+      if (checkout === 'success') {
+        banner.innerHTML = `
+          <div class="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-md px-4 py-3 text-sm flex items-start justify-between gap-3">
+            <div>
+              <p class="font-semibold">Stripe Checkout completed${invoice ? ` for ${escapeHtml(invoice)}` : ''}.</p>
+              <p class="text-xs text-emerald-800 mt-0.5">
+                FI-AR clearing posts automatically when the signed <code class="font-mono">checkout.session.completed</code> webhook arrives.
+                ${sessionId ? `Session: <code class="font-mono">${escapeHtml(sessionId)}</code>` : ''}
+              </p>
+            </div>
+            <button type="button" onclick="dismissCheckoutBanner()" class="text-xs font-semibold underline cursor-pointer shrink-0">Dismiss</button>
+          </div>
+        `;
+        banner.classList.remove('hidden');
+      } else if (checkout === 'cancelled') {
+        banner.innerHTML = `
+          <div class="bg-amber-50 border border-amber-300 text-amber-900 rounded-md px-4 py-3 text-sm flex items-start justify-between gap-3">
+            <div>
+              <p class="font-semibold">Stripe Checkout was cancelled${invoice ? ` for ${escapeHtml(invoice)}` : ''}.</p>
+              <p class="text-xs text-amber-800 mt-0.5">
+                The invoice remains pending until the session expires or payment is retried after expiration.
+              </p>
+            </div>
+            <button type="button" onclick="dismissCheckoutBanner()" class="text-xs font-semibold underline cursor-pointer shrink-0">Dismiss</button>
+          </div>
+        `;
+        banner.classList.remove('hidden');
+      }
+
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
+    function dismissCheckoutBanner() {
+      const banner = document.getElementById('checkout-banner');
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+    }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        const isTarget = btn.getAttribute('data-tab') === tabName;
+        btn.classList.toggle('sap-tab-active', isTarget);
+        btn.classList.toggle('sap-tab-idle', !isTarget);
+      });
+      document.querySelectorAll('.tab-panel').forEach((panel) => {
+        panel.classList.toggle('hidden', panel.id !== `panel-${tabName}`);
+      });
+    }
+
+    function renderKpis() {
+      const openInvoices = state.invoices.filter((inv) => inv.status === 'OPEN' || inv.status === 'PENDING_PAYMENT' || inv.status === 'EXPIRED');
+      const openSum = openInvoices.reduce((acc, inv) => acc + (inv.amountCents || 0), 0);
+      document.getElementById('kpi-open-amount').textContent = formatCurrency(openSum, 'usd');
+      document.getElementById('kpi-open-count').textContent = `${openInvoices.length} open / in-flight items`;
+
+      document.getElementById('kpi-paid-amount').textContent = formatCurrency(state.ledger.totalClearedCents || 0, 'usd');
+      document.getElementById('kpi-paid-count').textContent = `${state.ledger.documentCount || 0} clearing documents`;
+
+      const bankAccount = (state.ledger.accountBalances || []).find((a) => a.glAccount === '101000-BANK-STRIPE');
+      document.getElementById('kpi-bank-balance').textContent = formatCurrency(bankAccount ? bankAccount.netBalanceCents : 0, 'usd');
+
+      const errorLogs = state.logs.filter((l) => l.httpStatus >= 400 || Boolean(l.errorMessage));
+      document.getElementById('kpi-log-count').textContent = String(state.logs.length);
+      document.getElementById('kpi-log-errors').textContent = `${errorLogs.length} HTTP errors`;
+    }
+
+    function renderInvoices() {
+      const tbody = document.getElementById('invoices-tbody');
+      document.getElementById('invoice-table-count').textContent = `${state.invoices.length} records`;
+
+      if (state.invoices.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="7" class="px-4 py-8 text-center text-sm text-sapMuted">
+              No invoices found. Create a new customer invoice above to begin.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = state.invoices
+        .map((inv) => {
+          const canPay = inv.status === 'OPEN' || inv.status === 'EXPIRED';
+          const isPaying = state.payingInvoiceIds.has(inv.id);
+          const refHtml = inv.clearingDocNumber
+            ? `<span class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono text-xs">${escapeHtml(inv.clearingDocNumber)}</span>`
+            : inv.stripeSessionId
+            ? `<span class="font-mono text-xs text-sapMuted" title="${escapeHtml(inv.stripeSessionId)}">${escapeHtml(inv.stripeSessionId.slice(0, 22))}${inv.stripeSessionId.length > 22 ? '…' : ''}</span>`
+            : '<span class="text-xs text-slate-400">—</span>';
+
+          const actionHtml = canPay
+            ? `<button
+                type="button"
+                onclick="payInvoice('${escapeHtml(inv.id)}')"
+                ${isPaying ? 'disabled' : ''}
+                class="inline-flex items-center gap-1.5 bg-sapBlue hover:bg-sapBlueHover text-white text-xs font-medium px-3 py-1.5 rounded transition cursor-pointer disabled:opacity-60"
+              >
+                ${isPaying ? 'Starting Checkout…' : 'Pay with Stripe'}
+              </button>`
+            : inv.status === 'PAID'
+            ? '<span class="text-xs font-medium text-sapPositive">Cleared</span>'
+            : '<span class="text-xs font-medium text-amber-700">Awaiting Webhook</span>';
+
+          return `
+            <tr class="hover:bg-slate-50/80 transition-colors">
+              <td class="px-4 py-3 font-mono font-semibold text-sapText whitespace-nowrap">${escapeHtml(inv.invoiceNumber)}</td>
+              <td class="px-4 py-3">
+                <div class="font-medium text-sapText">${escapeHtml(inv.customerName)}</div>
+                <div class="text-xs font-mono text-sapMuted">${escapeHtml(inv.customerCode)}</div>
+              </td>
+              <td class="px-4 py-3 text-right font-mono font-semibold whitespace-nowrap">
+                ${escapeHtml(formatCurrency(inv.amountCents, inv.currency))}
+                <span class="text-[10px] text-sapMuted uppercase ml-1">${escapeHtml(inv.currency)}</span>
+              </td>
+              <td class="px-4 py-3 whitespace-nowrap">${renderStatusBadge(inv.status)}</td>
+              <td class="px-4 py-3 whitespace-nowrap">${refHtml}</td>
+              <td class="px-4 py-3 text-xs text-sapMuted whitespace-nowrap">${formatTimestamp(inv.createdAt)}</td>
+              <td class="px-4 py-3 text-right whitespace-nowrap">${actionHtml}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    function renderLedger() {
+      const grid = document.getElementById('gl-cards-grid');
+      const container = document.getElementById('clearing-docs-container');
+      const docs = state.ledger.clearingDocuments || [];
+      document.getElementById('ledger-doc-count').textContent = `${docs.length} documents`;
+
+      const balancesByAccount = new Map(
+        (state.ledger.accountBalances || []).map((b) => [b.glAccount, b])
+      );
+      const glDefinitions = [
+        {
+          code: '101000-BANK-STRIPE',
+          title: 'Bank Clearing Account — Stripe Settlement',
+          subtitle: 'Asset / Cash Clearing (Debit increases upon settlement)'
+        },
+        {
+          code: '120000-AR-CUSTOMER',
+          title: 'Accounts Receivable — Trade Customers',
+          subtitle: 'Subledger Reconciliation (Credit clears open customer AR)'
+        }
+      ];
+
+      grid.innerHTML = glDefinitions
+        .map((def) => {
+          const bal = balancesByAccount.get(def.code) || {
+            glAccount: def.code,
+            totalDebitCents: 0,
+            totalCreditCents: 0,
+            netBalanceCents: 0
+          };
+          return `
+            <div class="sap-card rounded-md p-4 sm:p-5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="inline-block font-mono text-xs font-bold text-sapBlue bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">${escapeHtml(def.code)}</span>
+                  <h3 class="text-sm font-semibold text-sapText mt-2">${escapeHtml(def.title)}</h3>
+                  <p class="text-xs text-sapMuted">${escapeHtml(def.subtitle)}</p>
+                </div>
+                <div class="text-right">
+                  <div class="text-[11px] uppercase text-sapMuted font-semibold">Net Balance</div>
+                  <div class="text-lg font-bold font-mono text-sapText">${escapeHtml(formatCurrency(bal.netBalanceCents, 'usd'))}</div>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-3 mt-4 pt-3 border-t border-sapBorder text-xs">
+                <div>
+                  <span class="text-sapMuted">Total Debits (S):</span>
+                  <span class="font-mono font-semibold text-sapPositive ml-1">${escapeHtml(formatCurrency(bal.totalDebitCents, 'usd'))}</span>
+                </div>
+                <div class="text-right">
+                  <span class="text-sapMuted">Total Credits (H):</span>
+                  <span class="font-mono font-semibold text-sapBlue ml-1">${escapeHtml(formatCurrency(bal.totalCreditCents, 'usd'))}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      if (docs.length === 0) {
+        container.innerHTML = `
+          <div class="px-4 py-8 text-center text-sm text-sapMuted">
+            No FI clearing documents posted yet. Complete a Stripe Checkout payment to post balanced ACDOCA journal entries.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = docs
+        .map((doc) => {
+          const entries = doc.journalEntries || [];
+          const currency = doc.invoice?.currency || 'usd';
+          return `
+            <div class="p-4 sm:p-5 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono text-sm font-bold text-sapPositive bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded">
+                    ${escapeHtml(doc.clearingDocNumber)}
+                  </span>
+                  ${doc.invoice ? `<span class="text-xs font-mono text-sapText font-semibold">${escapeHtml(doc.invoice.invoiceNumber)}</span>` : ''}
+                  ${doc.invoice ? `<span class="text-xs text-sapMuted">· ${escapeHtml(doc.invoice.customerName)} (${escapeHtml(doc.invoice.customerCode)})</span>` : ''}
+                </div>
+                <div class="flex items-center gap-3 text-xs">
+                  <span class="font-mono text-sapMuted">Ref: ${escapeHtml(doc.paymentProviderRef)}</span>
+                  <span class="font-mono font-semibold text-sapText">${escapeHtml(formatCurrency(doc.amountCents, currency))}</span>
+                  <span class="text-sapMuted">${formatTimestamp(doc.clearedAt)}</span>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto border border-sapBorder rounded">
+                <table class="min-w-full divide-y divide-sapBorder text-xs">
+                  <thead class="bg-slate-50 text-sapMuted uppercase font-semibold">
+                    <tr>
+                      <th class="px-3 py-2 text-left">Posting (SHKZG)</th>
+                      <th class="px-3 py-2 text-left">G/L Account (SAKNR)</th>
+                      <th class="px-3 py-2 text-left">Line Text (SGTXT)</th>
+                      <th class="px-3 py-2 text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-sapBorder bg-white">
+                    ${entries
+                      .map((entry) => {
+                        const isDebit = entry.postingType === 'DEBIT';
+                        const badgeCls = isDebit
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-indigo-50 text-indigo-700 border-indigo-200';
+                        return `
+                          <tr>
+                            <td class="px-3 py-2 whitespace-nowrap">
+                              <span class="inline-block px-2 py-0.5 rounded border font-mono font-semibold ${badgeCls}">
+                                ${escapeHtml(entry.postingType)} (${isDebit ? 'S' : 'H'})
+                              </span>
+                            </td>
+                            <td class="px-3 py-2 font-mono font-semibold text-sapText whitespace-nowrap">${escapeHtml(entry.glAccount)}</td>
+                            <td class="px-3 py-2 text-sapMuted">${escapeHtml(entry.description)}</td>
+                            <td class="px-3 py-2 text-right font-mono font-semibold whitespace-nowrap">
+                              ${escapeHtml(formatCurrency(entry.amountCents, currency))}
+                            </td>
+                          </tr>
+                        `;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function renderLogs() {
+      const container = document.getElementById('logs-container');
+      if (state.logs.length === 0) {
+        container.innerHTML = `
+          <div class="px-4 py-8 text-center text-sm text-sapMuted">
+            No integration log entries recorded${state.logDirection ? ` for ${escapeHtml(state.logDirection)}` : ''}.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.logs
+        .map((log) => {
+          const isExpanded = state.expandedLogs.has(log.id);
+          const dirBadge =
+            log.direction === 'OUTBOUND'
+              ? 'bg-blue-50 text-blue-700 border-blue-200'
+              : 'bg-purple-50 text-purple-700 border-purple-200';
+          const statusBadge =
+            log.httpStatus >= 200 && log.httpStatus < 300
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-red-50 text-red-700 border-red-200';
+
+          return `
+            <div class="p-4 hover:bg-slate-50/50 transition-colors">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                  <span class="px-2 py-0.5 rounded border text-[11px] font-mono font-semibold ${dirBadge}">${escapeHtml(log.direction)}</span>
+                  <span class="px-2 py-0.5 rounded border text-[11px] font-mono font-semibold ${statusBadge}">HTTP ${escapeHtml(log.httpStatus)}</span>
+                  <span class="font-mono text-xs font-semibold text-sapText">${escapeHtml(log.endpoint)}</span>
+                  <span class="font-mono text-xs text-sapMuted bg-slate-100 px-2 py-0.5 rounded">${escapeHtml(log.referenceNumber)}</span>
+                </div>
+
+                <div class="flex items-center gap-3 shrink-0">
+                  <span class="text-xs text-sapMuted">${formatTimestamp(log.createdAt)}</span>
+                  <button
+                    type="button"
+                    onclick="toggleLogPayload('${escapeHtml(log.id)}')"
+                    class="text-xs font-medium text-sapBlue hover:underline cursor-pointer"
+                  >
+                    ${isExpanded ? 'Hide Payloads' : 'Inspect JSON'}
+                  </button>
+                </div>
+              </div>
+
+              ${
+                log.errorMessage
+                  ? `<div class="mt-2 px-3 py-1.5 rounded bg-red-50 border border-red-200 text-xs text-red-800 font-mono">
+                      Error: ${escapeHtml(log.errorMessage)}
+                    </div>`
+                  : ''
+              }
+
+              ${
+                isExpanded
+                  ? `<div class="mt-3 grid grid-cols-1 lg:grid-cols-2 gap-3">
+                      <div>
+                        <div class="text-[11px] font-semibold uppercase text-sapMuted mb-1">Request Payload</div>
+                        <pre class="bg-slate-900 text-slate-100 rounded p-3 text-xs font-mono overflow-x-auto max-h-72">${escapeHtml(formatJsonPayload(log.requestPayload))}</pre>
+                      </div>
+                      <div>
+                        <div class="text-[11px] font-semibold uppercase text-sapMuted mb-1">Response Payload</div>
+                        <pre class="bg-slate-900 text-slate-100 rounded p-3 text-xs font-mono overflow-x-auto max-h-72">${escapeHtml(formatJsonPayload(log.responsePayload))}</pre>
+                      </div>
+                    </div>`
+                  : ''
+              }
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function toggleLogPayload(logId) {
+      if (state.expandedLogs.has(logId)) {
+        state.expandedLogs.delete(logId);
+      } else {
+        state.expandedLogs.add(logId);
+      }
+      renderLogs();
+    }
+
+    async function fetchJson(url, options) {
+      const res = await fetch(url, options);
+      const text = await res.text();
+      let payload = null;
+      try {
+        payload = text ? JSON.parse(text) : null;
+      } catch {
+        payload = { message: text };
+      }
+      if (!res.ok) {
+        const msg = Array.isArray(payload?.message)
+          ? payload.message.join(', ')
+          : payload?.message || `Request failed with HTTP ${res.status}`;
+        throw new Error(msg);
+      }
+      return payload;
+    }
+
+    async function refreshAll(showSpinner = false) {
+      const spinner = document.getElementById('refresh-spinner');
+      if (showSpinner) spinner.classList.add('animate-spin');
+
+      try {
+        const logsUrl = state.logDirection
+          ? `/api/logs?direction=${encodeURIComponent(state.logDirection)}`
+          : '/api/logs';
+
+        const [invoices, ledger, logs] = await Promise.all([
+          fetchJson('/api/invoices'),
+          fetchJson('/api/accounting/ledger'),
+          fetchJson(logsUrl)
+        ]);
+
+        state.invoices = Array.isArray(invoices) ? invoices : [];
+        state.ledger = ledger || { clearingDocuments: [], totalClearedCents: 0, documentCount: 0, accountBalances: [] };
+        state.logs = Array.isArray(logs) ? logs : [];
+
+        renderKpis();
+        renderInvoices();
+        renderLedger();
+        renderLogs();
+
+        document.getElementById('last-sync-label').textContent =
+          `Synced: ${new Date().toLocaleTimeString('en-US', { hour12: false })}`;
+      } catch (err) {
+        showGlobalAlert(err instanceof Error ? err.message : 'Failed to refresh workbench data');
+      } finally {
+        if (showSpinner) spinner.classList.remove('animate-spin');
+      }
+    }
+
+    async function payInvoice(invoiceId) {
+      dismissGlobalAlert();
+      state.payingInvoiceIds.add(invoiceId);
+      renderInvoices();
+
+      try {
+        const result = await fetchJson(`/api/invoices/${encodeURIComponent(invoiceId)}/pay`, {
+          method: 'POST'
+        });
+        await refreshAll(false);
+        if (result && result.checkoutUrl) {
+          window.location.href = result.checkoutUrl;
+        } else {
+          showGlobalAlert('Stripe Checkout session created, but no redirect URL was returned.', 'error');
+        }
+      } catch (err) {
+        showGlobalAlert(err instanceof Error ? err.message : 'Failed to initiate Stripe Checkout session');
+      } finally {
+        state.payingInvoiceIds.delete(invoiceId);
+        renderInvoices();
+      }
+    }
+
+    function configureAutoRefresh(enabled) {
+      if (state.autoRefreshTimer) {
+        clearInterval(state.autoRefreshTimer);
+        state.autoRefreshTimer = null;
+      }
+      if (enabled) {
+        state.autoRefreshTimer = setInterval(() => {
+          refreshAll(false);
+        }, 5000);
+      }
+    }
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        switchTab(btn.getAttribute('data-tab'));
+      });
+    });
+
+    document.getElementById('manual-refresh-btn').addEventListener('click', () => {
+      refreshAll(true);
+    });
+
+    document.getElementById('auto-refresh-toggle').addEventListener('change', (e) => {
+      configureAutoRefresh(e.target.checked);
+    });
+
+    document.getElementById('log-direction-filter').addEventListener('change', (e) => {
+      state.logDirection = e.target.value;
+      refreshAll(true);
+    });
+
+    document.getElementById('create-invoice-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      dismissGlobalAlert();
+
+      const form = e.target;
+      const submitBtn = document.getElementById('create-invoice-btn');
+      const customerName = form.customerName.value.trim();
+      const customerCode = form.customerCode.value.trim();
+      const amountDollars = Number.parseFloat(form.amountDollars.value);
+      const currency = form.currency.value;
+
+      const amountCents = Math.round(amountDollars * 100);
+      if (!Number.isFinite(amountCents) || amountCents <= 0) {
+        showGlobalAlert('Amount must be greater than $0.00.');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Posting...';
+
+      try {
+        const created = await fetchJson('/api/invoices', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ customerName, customerCode, amountCents, currency })
+        });
+        form.reset();
+        form.currency.value = 'usd';
+        showGlobalAlert(`Posted customer invoice ${created.invoiceNumber} for ${formatCurrency(created.amountCents, created.currency)}.`, 'success');
+        await refreshAll(true);
+      } catch (err) {
+        showGlobalAlert(err instanceof Error ? err.message : 'Failed to create invoice');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Post Invoice';
+      }
+    });
+
+    handleCheckoutReturnParams();
+    refreshAll(true);
+    configureAutoRefresh(true);
+  </script>
+</body>
+</html>

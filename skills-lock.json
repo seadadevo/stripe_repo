@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "skills": {
+    "connect-recommend": {
+      "source": "docs.stripe.com",
+      "sourceType": "well-known",
+      "computedHash": "b0a9130b1ff46bc2229cd0fbf6e120a1f9a42053fbd5a852c53a4b42832ffac1"
+    },
+    "connect-required-verification-information": {
+      "source": "docs.stripe.com",
+      "sourceType": "well-known",
+      "computedHash": "3bb9413e1f154aafebf59cdf651cef52ecc5dd7322b745184a8067cbc9d17f88"
+    },
+    "metronome": {
+      "source": "docs.stripe.com",
+      "sourceType": "well-known",
+      "computedHash": "b7b614bdbce2a81dd8c54e32472b2947679b1b51c94abe83955b1f3af4f3baf8"
+    },
+    "stripe-apps": {
+      "source": "docs.stripe.com",
+      "sourceType": "well-known",
+      "computedHash": "135f083f86ad35619b58db1ef867eac903a7f10e8b32849064cbe632622f1f50"
+    },
+    "stripe-best-practices": {
+      "source": "docs.stripe.com",
+      "sourceType": "well-known",
+      "computedHash": "0ba2b1a3911de7bd64239e2a80031b523686f51c2408f427756f61708b37821b"
+    },
+    "stripe-bfcm-dashboard": {
+      "source": "docs.stripe.com",
+      "sourceType": "well-known",
+      "computedHash": "370997fe8e14d9bc618f07eb6afb69cb4ee9c83d33e226dc8ff24055bd730fe9"
+    },
+    "stripe-directory": {
+      "source": "docs.stripe.com",
+      "sourceType": "well-known",
+      "computedHash": "7ae4c0788dcc9e1cb9f3bfcee4e847e386afab51dae03b3de374761bc1eff1dc"
+    },
+    "stripe-docs": {
+      "source": "docs.stripe.com",
+      "sourceType": "well-known",
+      "computedHash": "ee4a51d34f11386fe6c9f991d5b2d32da69c851124a78a01403412bcf87e73d7"
+    },
+    "stripe-implementation-planner": {
+      "source": "docs.stripe.com",
+      "sourceType": "well-known",
+      "computedHash": "6ef2be3fce768e469b19234ed7bf725af595702d5646592eb0324a0792a59484"
+    },
+    "stripe-pay": {
+      "source": "docs.stripe.com",
+      "sourceType": "well-known",
+      "computedHash": "95f3601b56151accca146fae4ec68dd2c07e7e92fd6d11dfa6ec0dd3eb0a6d0b"
+    },
+    "stripe-projects": {
+      "source": "docs.stripe.com",
+      "sourceType": "well-known",
+      "computedHash": "071ded4379c87ac1f3c68e414037d4da985dd437ae2dcda08a1d3c44e06cf2fe"
+    }
+  }
+}
